@@ -1,6 +1,7 @@
 package com.voltix.app.domain
 
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 /**
  * Estimates time to full (while charging) or time to empty (while discharging).
@@ -62,7 +63,7 @@ class ChargeEstimator(
             if (!charging && ratePerHour >= 0) return null
             val remainingPercent = if (charging) 100.0 - level else level
             val hours = remainingPercent / abs(ratePerHour)
-            return (hours * 60).toLong()
+            return (hours * 60).roundToLong()
         }
 
         /**
@@ -79,7 +80,7 @@ class ChargeEstimator(
                 capacityMah * level / 100.0
             }
             val hours = remainingMah / abs(currentMa)
-            return (hours * 60).toLong()
+            return (hours * 60).roundToLong()
         }
 
         const val MIN_CURRENT_MA = 30.0
