@@ -5,6 +5,8 @@ data class BatterySnapshot(
     val levelPercent: Int,
     val isCharging: Boolean,
     val isPlugged: Boolean,
+    /** AC, USB, Kablosuz, Dock or empty. */
+    val plugType: String,
     /** mA; positive = charging, negative = discharging. Null if the device does not report it. */
     val currentMa: Double?,
     val voltageMv: Int,

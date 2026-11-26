@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Voltix</string>
+    <string name="widget_description">Pil seviyesi, akım ve kalan süre</string>
 </resources>

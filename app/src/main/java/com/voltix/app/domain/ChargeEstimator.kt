@@ -58,11 +58,19 @@ class ChargeEstimator(
         /** Below this rate (%/h) the estimate is meaningless (e.g. 14+ days). */
         const val MIN_MEANINGFUL_RATE = 0.5
 
-        internal fun fromRate(level: Double, ratePerHour: Double, charging: Boolean): Long? {
-            if (charging && ratePerHour <= 0) return null
-            if (!charging && ratePerHour >= 0) return null
-            val remainingPercent = if (charging) 100.0 - level else level
-            val hours = remainingPercent / abs(ratePerHour)
+        /**
+         * Minutes to reach [target] from [level] at [ratePerHour] (%/h).
+         * Default target: 100 when charging, 0 when discharging.
+         */
+        fun fromRate(
+            level: Double,
+            ratePerHour: Double,
+            charging: Boolean,
+            target: Double = if (charging) 100.0 else 0.0,
+        ): Long? {
+            if (charging && (ratePerHour <= 0 || target <= level)) return null
+            if (!charging && (ratePerHour >= 0 || target >= level)) return null
+            val hours = abs(target - level) / abs(ratePerHour)
             return (hours * 60).roundToLong()
         }
 
@@ -72,13 +80,16 @@ class ChargeEstimator(
          *
          * @param currentMa positive = charging, negative = discharging
          */
-        fun fromCurrent(level: Double, capacityMah: Int, currentMa: Double): Long? {
+        fun fromCurrent(
+            level: Double,
+            capacityMah: Int,
+            currentMa: Double,
+            target: Double = if (currentMa > 0) 100.0 else 0.0,
+        ): Long? {
             if (capacityMah <= 0 || abs(currentMa) < MIN_CURRENT_MA) return null
-            val remainingMah = if (currentMa > 0) {
-                capacityMah * (100.0 - level) / 100.0
-            } else {
-                capacityMah * level / 100.0
-            }
+            if (currentMa > 0 && target <= level) return null
+            if (currentMa < 0 && target >= level) return null
+            val remainingMah = capacityMah * abs(target - level) / 100.0
             val hours = remainingMah / abs(currentMa)
             return (hours * 60).roundToLong()
         }

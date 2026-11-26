@@ -46,6 +46,7 @@ class BatteryReader(private val context: Context) {
             levelPercent = if (scale > 0) level * 100 / scale else level,
             isCharging = isCharging,
             isPlugged = plugged != 0,
+            plugType = plugName(plugged),
             currentMa = currentMa,
             // Some devices report volts (4) instead of millivolts (4068).
             voltageMv = if (voltage in 1..20) voltage * 1000 else voltage,
@@ -68,6 +69,14 @@ class BatteryReader(private val context: Context) {
         value.toInt().takeIf { it in 500..20_000 }
     } catch (_: Throwable) {
         null
+    }
+
+    private fun plugName(code: Int) = when (code) {
+        BatteryManager.BATTERY_PLUGGED_AC -> "AC"
+        BatteryManager.BATTERY_PLUGGED_USB -> "USB"
+        BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Kablosuz"
+        BatteryManager.BATTERY_PLUGGED_DOCK -> "Dock"
+        else -> ""
     }
 
     private fun healthName(code: Int) = when (code) {
