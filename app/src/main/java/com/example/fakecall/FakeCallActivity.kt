@@ -1,7 +1,9 @@
 package com.example.fakecall
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -10,6 +12,7 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Build
@@ -31,10 +34,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.Locale
 
-private class Blob(val x: Float, val y: Float, val r: Float, val color: Int)
+internal class Blob(val x: Float, val y: Float, val r: Float, val color: Int)
 
 /** Ekran görüntülerindeki bulanık, renkli arka plan. */
-private class GradientBg(
+internal class GradientBg(
     context: Context,
     private val base: IntArray,
     private val blobs: List<Blob>
@@ -71,6 +74,7 @@ class FakeCallActivity : Activity() {
     private var answeredAt = 0L
     private var timerView: TextView? = null
     private var unit = 1f
+    private var pulse: ValueAnimator? = null
 
     private val tick = object : Runnable {
         override fun run() {
@@ -136,13 +140,41 @@ class FakeCallActivity : Activity() {
 
     private fun circleBtn(res: Int, bg: Int, iconPx: Int, onClick: () -> Unit) =
         FrameLayout(this).apply {
-            background = GradientDrawable().apply {
+            background = rippled(GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(bg)
-            }
+            })
             addView(icon(res, iconPx))
             setOnClickListener { onClick() }
         }
+
+    private fun rippled(content: GradientDrawable) =
+        RippleDrawable(ColorStateList.valueOf(c("#55FFFFFF")), content, null)
+
+    private fun fadeIn(v: View) {
+        v.alpha = 0f
+        v.animate().alpha(1f).setDuration(250).start()
+    }
+
+    /** Yanıtla düğmesinin arkasında genişleyen halka. */
+    private fun startPulse(halo: View) {
+        pulse = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1400
+            repeatCount = ValueAnimator.INFINITE
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                halo.scaleX = 1f + 0.6f * t
+                halo.scaleY = 1f + 0.6f * t
+                halo.alpha = 0.5f * (1f - t)
+            }
+            start()
+        }
+    }
+
+    private fun stopPulse() {
+        pulse?.cancel()
+        pulse = null
+    }
 
     private fun column() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -199,7 +231,22 @@ class FakeCallActivity : Activity() {
         top.addView(text("Telefon  $number", 46f, true), lpTop(10))
         root.addView(top, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { topMargin = u(48) })
 
+        val halo = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(c("#12A85F"))
+            }
+        }
+        root.addView(
+            halo,
+            FrameLayout.LayoutParams(u(200), u(200), Gravity.BOTTOM or Gravity.START).apply {
+                leftMargin = u(136); bottomMargin = u(238)
+            }
+        )
+        startPulse(halo)
+
         val accept = circleBtn(R.drawable.ic_call, c("#12A85F"), 100) { answerCall() }
+            .apply { contentDescription = "Yanıtla" }
         root.addView(
             accept,
             FrameLayout.LayoutParams(u(200), u(200), Gravity.BOTTOM or Gravity.START).apply {
@@ -207,6 +254,7 @@ class FakeCallActivity : Activity() {
             }
         )
         val decline = circleBtn(R.drawable.ic_call_end, c("#D93A35"), 100) { declineCall() }
+            .apply { contentDescription = "Reddet" }
         root.addView(
             decline,
             FrameLayout.LayoutParams(u(200), u(200), Gravity.BOTTOM or Gravity.END).apply {
@@ -228,7 +276,12 @@ class FakeCallActivity : Activity() {
 
     // ---------- 2) Görüşme ----------
 
-    private fun gridCell(res: Int, label: String, toggle: Boolean): LinearLayout {
+    private fun gridCell(
+        res: Int,
+        label: String,
+        toggle: Boolean,
+        onClick: (() -> Unit)? = null
+    ): LinearLayout {
         val cell = LinearLayout(this)
         cell.orientation = LinearLayout.VERTICAL
         cell.gravity = Gravity.CENTER_HORIZONTAL
@@ -240,7 +293,9 @@ class FakeCallActivity : Activity() {
         }
         val ic = icon(res, 84)
         val btn = FrameLayout(this)
-        btn.background = bg
+        btn.background = rippled(bg)
+        btn.contentDescription = label
+        if (onClick != null) btn.setOnClickListener { onClick() }
         btn.addView(ic)
         if (toggle) {
             var on = false
@@ -260,6 +315,39 @@ class FakeCallActivity : Activity() {
         addView(a, LinearLayout.LayoutParams(0, WRAP, 1f))
         addView(b, LinearLayout.LayoutParams(0, WRAP, 1f))
         addView(d, LinearLayout.LayoutParams(0, WRAP, 1f))
+    }
+
+    private fun keypad(onHide: () -> Unit): LinearLayout {
+        val pad = column()
+        val typed = text("", 64f, true).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.START
+        }
+        pad.addView(typed, LinearLayout.LayoutParams(MATCH, u(100)))
+        listOf("123", "456", "789", "*0#").forEach { keys ->
+            val row = LinearLayout(this)
+            keys.forEach { key ->
+                val b = text(key.toString(), 68f, true).apply {
+                    background = rippled(GradientDrawable().apply {
+                        cornerRadius = 65f * unit
+                        setColor(c("#33FFFFFF"))
+                    })
+                    setOnClickListener { typed.append(key.toString()) }
+                }
+                row.addView(b, LinearLayout.LayoutParams(0, u(130), 1f).apply {
+                    setMargins(u(14), u(10), u(14), u(10))
+                })
+            }
+            pad.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        pad.addView(
+            text("Tuş takımını gizle", 44f, true).apply {
+                setPadding(u(50), u(34), u(50), u(34))
+                setOnClickListener { onHide() }
+            },
+            LinearLayout.LayoutParams(WRAP, WRAP)
+        )
+        return pad
     }
 
     private fun showInCall() {
@@ -286,6 +374,14 @@ class FakeCallActivity : Activity() {
 
         val bottom = column()
         val grid = column()
+        var hide: () -> Unit = {}
+        val pad = keypad { hide() }
+        val swap = { open: Boolean ->
+            grid.visibility = if (open) View.GONE else View.VISIBLE
+            pad.visibility = if (open) View.VISIBLE else View.GONE
+            fadeIn(if (open) pad else grid)
+        }
+        hide = { swap(false) }
         grid.addView(
             gridRow(
                 gridCell(R.drawable.ic_add, "Arama ekle", false),
@@ -297,7 +393,7 @@ class FakeCallActivity : Activity() {
         grid.addView(
             gridRow(
                 gridCell(R.drawable.ic_volume, "Hoparlör", true),
-                gridCell(R.drawable.ic_dialpad, "Tuş takımı", false),
+                gridCell(R.drawable.ic_dialpad, "Tuş takımı", false) { swap(true) },
                 gridCell(R.drawable.ic_more, "Daha fazla", false)
             ),
             LinearLayout.LayoutParams(MATCH, WRAP)
@@ -305,14 +401,20 @@ class FakeCallActivity : Activity() {
         bottom.addView(grid, LinearLayout.LayoutParams(MATCH, WRAP).apply {
             marginStart = u(110); marginEnd = u(110)
         })
+        pad.visibility = View.GONE
+        bottom.addView(pad, LinearLayout.LayoutParams(MATCH, WRAP).apply {
+            marginStart = u(110); marginEnd = u(110)
+        })
         bottom.addView(
-            circleBtn(R.drawable.ic_call_end, c("#D93A35"), 100) { endCall() },
+            circleBtn(R.drawable.ic_call_end, c("#D93A35"), 100) { endCall() }
+                .apply { contentDescription = "Aramayı bitir" },
             LinearLayout.LayoutParams(u(190), u(190)).apply { topMargin = u(80) }
         )
         root.addView(bottom, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply {
             bottomMargin = u(228)
         })
 
+        fadeIn(root)
         handler.removeCallbacks(tick)
         handler.postDelayed(tick, 500)
     }
@@ -371,6 +473,7 @@ class FakeCallActivity : Activity() {
             bottomMargin = u(560)
         })
 
+        fadeIn(root)
         handler.postDelayed({ finish() }, 3000)
     }
 
@@ -416,6 +519,7 @@ class FakeCallActivity : Activity() {
     }
 
     private fun stopRinging() {
+        stopPulse()
         ringtone?.stop()
         vibrator?.cancel()
     }
