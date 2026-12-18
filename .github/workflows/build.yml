@@ -22,7 +22,8 @@ jobs:
           gradle assembleDebug 2>&1 | tee build.log
       - name: Show errors
         if: failure()
-        run: grep -E '^e: |error:|went wrong' -A2 build.log | head -9 | sed 's/^/::error::/'
+        run: |
+          grep -E '^e: |error:|went wrong' -A2 build.log | head -9 | sed 's/^/::error::/'
       - uses: actions/upload-artifact@v4
         with:
           name: fake-call-apk
